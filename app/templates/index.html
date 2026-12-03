@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>列车制动试验压力异常查询</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <h1>列车制动试验压力异常查询</h1>
+  <p class="sub">归档：<code>{{ archive_name }}</code> · 只读 · 按时间排序 · 不整份装入内存</p>
+</header>
+
+<main>
+  <section class="panel" id="controls">
+    <h2>发起查询</h2>
+    <form id="query-form">
+      <label>车号
+        <input name="vehicle" id="vehicle" list="vehicles" placeholder="例如 CRH1-001" required>
+      </label>
+      <label>压力下限 (kPa)
+        <input name="low" id="low" type="number" step="any" placeholder="可留空">
+      </label>
+      <label>压力上限 (kPa)
+        <input name="high" id="high" type="number" step="any" placeholder="可留空">
+      </label>
+      <button type="submit">开始查询</button>
+    </form>
+    <datalist id="vehicles"></datalist>
+    <p class="hint">不填上下限表示不限。越界次数按整个归档统计，列出最早 20 条。</p>
+
+    <div class="scan-controls">
+      <label>样例扫描放慢
+        <input id="delay" type="range" min="0" max="200" step="5" value="0">
+        <output id="delay-value">0 ms/行</output>
+      </label>
+      <button id="reset" class="secondary" type="button">重置演示</button>
+    </div>
+    <p class="hint">把扫描放慢后发起第二笔查询，可观察“补齐已扫部分 + 余下共用一次读取”。</p>
+  </section>
+
+  <section class="panel">
+    <h2>归档读取统计</h2>
+    <dl id="archive-stats" class="stats">
+      <div><dt>归档大小</dt><dd data-k="size_bytes">–</dd></div>
+      <div><dt>已读游标</dt><dd data-k="cursor_bytes">–</dd></div>
+      <div><dt>共享读取行数</dt><dd data-k="physical_rows" class="emph">–</dd></div>
+      <div><dt>补查重读行数</dt><dd data-k="replay_rows">–</dd></div>
+      <div><dt>归档实读合计</dt><dd data-k="total_rows" class="emph">–</dd></div>
+      <div><dt>共享广播行数</dt><dd data-k="broadcast_rows">–</dd></div>
+      <div><dt>订阅数</dt><dd data-k="subscriptions">–</dd></div>
+      <div><dt>扫描状态</dt><dd data-k="eof_text">–</dd></div>
+    </dl>
+  </section>
+
+  <section class="panel wide">
+    <h2>查询结果</h2>
+    <div id="runs" class="runs"><p class="empty">还没有查询。</p></div>
+  </section>
+</main>
+
+<template id="run-template">
+  <article class="run">
+    <header class="run-head">
+      <h3 class="run-title"></h3>
+      <span class="badge run-status"></span>
+      <button class="cancel secondary" type="button">撤销此查询</button>
+    </header>
+    <p class="run-meta"></p>
+    <dl class="stats small run-stats">
+      <div><dt>越界次数</dt><dd data-k="count">0</dd></div>
+      <div><dt>本车匹配行</dt><dd data-k="rows_seen">0</dd></div>
+      <div><dt>查询进度</dt><dd data-k="position">–</dd></div>
+      <div><dt>补齐重读行</dt><dd data-k="catch_up_rows">0</dd></div>
+      <div><dt>共享读取行</dt><dd data-k="shared_rows">0</dd></div>
+      <div><dt>待消费队列</dt><dd data-k="queued">0</dd></div>
+    </dl>
+    <div class="run-table"></div>
+  </article>
+</template>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

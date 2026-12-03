@@ -1,0 +1,19 @@
+services:
+  brake-archive:
+    build: .
+    image: brake-archive-demo:local
+    ports:
+      - "8000:8000"
+    environment:
+      # Sample scan speed at startup, in milliseconds per row (0 = as fast
+      # as the disk allows).  Can also be changed from the web page.
+      SLOW_DELAY_MS: "0"
+      # Bounded per-query broadcast queue (rows); keeps memory constant.
+      QUEUE_LIMIT: "4096"
+      ARCHIVE_PATH: "/app/app/data/brake_tests.csv"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
