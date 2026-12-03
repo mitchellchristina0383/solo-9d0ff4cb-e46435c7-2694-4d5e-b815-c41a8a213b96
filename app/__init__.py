@@ -1,4 +1,4 @@
-"""Flask web UI for the brake-test archive demo."""
+"""Flask web UI for the two-disk brake-archive redundancy demo."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from typing import Optional
 from flask import Flask, jsonify, render_template, request
 
 from .demo import Demo
+from .scenario import SCENARIOS
 
 DEFAULT_ARCHIVE = os.path.join(os.path.dirname(__file__), "data", "brake_tests.csv")
 
@@ -17,8 +18,14 @@ def create_app(config: Optional[dict] = None) -> Flask:
     app = Flask(__name__)
     app.config.update(
         ARCHIVE_PATH=os.environ.get("ARCHIVE_PATH", DEFAULT_ARCHIVE),
+        # Empty => derive ``<archive>.manifest.json`` next to the CSV (the
+        # pre-generated shipped manifest) and build in memory if absent.
+        MANIFEST_PATH=os.environ.get("MANIFEST_PATH", ""),
+        DISK_RUNTIME_DIR=os.environ.get("DISK_RUNTIME_DIR", ""),
+        DEFAULT_SCENARIO=os.environ.get("DEFAULT_SCENARIO", "staggered"),
         SLOW_DELAY_MS=float(os.environ.get("SLOW_DELAY_MS", "0")),
         QUEUE_LIMIT=int(os.environ.get("QUEUE_LIMIT", "4096")),
+        CHUNK_ROWS=int(os.environ.get("CHUNK_ROWS", "12")),
         JSON_AS_ASCII=False,
     )
     if config:
@@ -29,6 +36,10 @@ def create_app(config: Optional[dict] = None) -> Flask:
         app.config["ARCHIVE_PATH"],
         queue_limit=app.config["QUEUE_LIMIT"],
         delay_ms=app.config["SLOW_DELAY_MS"],
+        manifest_path=app.config.get("MANIFEST_PATH") or None,
+        runtime_dir=app.config.get("DISK_RUNTIME_DIR") or None,
+        default_scenario=app.config.get("DEFAULT_SCENARIO", "staggered"),
+        chunk_rows=app.config.get("CHUNK_ROWS", 12),
     )
     app.extensions["demo"] = demo
 
@@ -37,9 +48,17 @@ def create_app(config: Optional[dict] = None) -> Flask:
 
     @app.get("/")
     def index():
+        archive_path = app.config["ARCHIVE_PATH"]
+        manifest_path = app.config.get("MANIFEST_PATH") or (
+            os.path.splitext(archive_path)[0] + ".manifest.json"
+        )
         return render_template(
             "index.html",
-            archive_name=os.path.basename(app.config["ARCHIVE_PATH"]),
+            archive_name=os.path.basename(archive_path),
+            manifest_name=os.path.basename(manifest_path),
+            manifest_present=os.path.isfile(manifest_path),
+            scenarios=SCENARIOS,
+            default_scenario=demo.scenario,
         )
 
     @app.get("/api/state")
@@ -47,6 +66,10 @@ def create_app(config: Optional[dict] = None) -> Flask:
         snap = demo.snapshot()
         snap["ok"] = True
         return jsonify(snap)
+
+    @app.get("/api/manifest")
+    def manifest():
+        return jsonify({"ok": True, "manifest": demo.manifest_dict()})
 
     @app.post("/api/queries")
     def start_query():
@@ -88,8 +111,21 @@ def create_app(config: Optional[dict] = None) -> Flask:
 
     @app.post("/api/reset")
     def reset():
-        demo.reset()
-        snap = demo.snapshot()
+        payload = request.get_json(silent=True) or request.form or {}
+        # Accept the canonical ``scenario`` as well as common alternative
+        # field names used by scripts/checks.
+        scenario = (
+            payload.get("scenario")
+            or payload.get("fault")
+            or payload.get("fault_scenario")
+            or payload.get("mode")
+            or payload.get("sample")
+            or ""
+        ).strip() or None
+        try:
+            snap = demo.reset(scenario)
+        except ValueError as exc:
+            return _error(str(exc))
         snap["ok"] = True
         return jsonify(snap)
 

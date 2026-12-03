@@ -55,3 +55,39 @@ def archive_path(tmp_path):
 def raw_line(row) -> str:
     ts, vehicle, pressure, note = row
     return f"{ts},{vehicle},{pressure:.2f},{note}"
+
+
+def write_clustered_archive(
+    path,
+    vehicles=("V-ALPHA", "V-BETA", "V-GAMMA"),
+    rows_per_vehicle: int = 120,
+    seed: int = 99,
+) -> list:
+    """Write an archive where each vehicle owns a contiguous time block.
+
+    With ``chunk_rows`` dividing ``rows_per_vehicle``, whole-row chunks map to
+    a single vehicle subset, which makes same-chunk fault tests deterministic.
+    """
+    rng = random.Random(seed)
+    start = datetime(2025, 2, 1, tzinfo=timezone.utc)
+    data = []
+    ts = start
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh, lineterminator="\n")
+        writer.writerow(["timestamp", "vehicle", "pressure_kpa", "note"])
+        for vehicle in vehicles:
+            for _ in range(rows_per_vehicle):
+                pressure = round(rng.gauss(600.0, 15.0), 2)
+                note = "routine"
+                roll = rng.random()
+                if roll < 0.2:
+                    pressure = round(rng.uniform(420.0, 500.0), 2)
+                    note = "low-pressure"
+                elif roll < 0.4:
+                    pressure = round(rng.uniform(710.0, 790.0), 2)
+                    note = "high-pressure"
+                ts_text = ts.strftime("%Y-%m-%dT%H:%M:%SZ")
+                writer.writerow([ts_text, vehicle, f"{pressure:.2f}", note])
+                data.append((ts_text, vehicle, pressure, note))
+                ts += timedelta(seconds=60)
+    return data

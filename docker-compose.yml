@@ -1,7 +1,7 @@
 services:
   brake-archive:
     build: .
-    image: brake-archive-demo:local
+    image: brake-archive-dual:local
     ports:
       - "8000:8000"
     environment:
@@ -10,10 +10,25 @@ services:
       SLOW_DELAY_MS: "0"
       # Bounded per-query broadcast queue (rows); keeps memory constant.
       QUEUE_LIMIT: "4096"
+      # Intact read-only master CSV shipped in the image.  The chunk manifest
+      # is derived next to it: /app/app/data/brake_tests.manifest.json.
       ARCHIVE_PATH: "/app/app/data/brake_tests.csv"
+      # Two faulty disk copies are materialised here at every reset; the
+      # container root filesystem is read-only and /tmp is a tmpfs.
+      DISK_RUNTIME_DIR: "/tmp/brake-dual-archive"
+      # Default fault sample shown on first page load / first reset.
+      DEFAULT_SCENARIO: "staggered"
     read_only: true
     tmpfs:
-      - /tmp
+      # Writable scratch for the two materialised disk copies (<1 MiB).
+      # mode=1777 so the non-root appuser (uid 10001) can create its dir.
+      - /tmp:rw,nosuid,nodev,mode=1777,size=64m
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=5).status==200 else 1)"]
+      interval: 10s
+      timeout: 6s
+      retries: 5
+      start_period: 8s
